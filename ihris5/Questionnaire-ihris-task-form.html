@@ -16,8 +16,8 @@
 <link rel="stylesheet" href="./assets/ig-artifact.css">
 <link rel="stylesheet" href="./assets/css/docs-ui.css" data-fa-folio-mount>
 <script src="./assets/navbar/row-2acuhncsmbg.js" defer></script><script src="./assets/js/docs-ui.js" defer data-fa-folio-mount></script>
-<link rel="stylesheet" href="./assets/css/navbar.css"><script src="./assets/navbar/rail-w64pbj2nj.js" defer></script><script src="./assets/js/navbar.js" defer></script><link rel="stylesheet" href="./assets/css/navbar-row.css"><script src="./assets/js/navbar-row.js" defer></script><meta name="fa-pinned-data" content="."></head>
-<body><script type="application/json" id="fa-navbar-row" data-fa-root="." data-fa-row-src="row-2acuhncsmbg"></script><script type="application/json" id="fa-rail" data-fa-root="https://litlfred.github.io/folio-assistant" data-fa-to-root=".">{"data":"rail-w64pbj2nj"}</script><nav class="fa-nav" aria-label="folio-assistant" data-fa-rail="pending"><a href="./">iHRIS Knowledge Base</a></nav>
+<link rel="stylesheet" href="./assets/css/navbar.css"><script src="./assets/navbar/rail-t9rodmjarv.js" defer></script><script src="./assets/js/navbar.js" defer></script><link rel="stylesheet" href="./assets/css/navbar-row.css"><script src="./assets/js/navbar-row.js" defer></script><meta name="fa-pinned-data" content="."></head>
+<body><script type="application/json" id="fa-navbar-row" data-fa-root="." data-fa-row-src="row-2acuhncsmbg"></script><script type="application/json" id="fa-rail" data-fa-root="https://litlfred.github.io/folio-assistant" data-fa-to-root=".">{"data":"rail-t9rodmjarv"}</script><nav class="fa-nav" aria-label="folio-assistant" data-fa-rail="pending"><a href="./">iHRIS Knowledge Base</a></nav>
 
 <div class="ig-topbar fa-page-bar" role="navigation" aria-label="iHRIS Implementation Guide menu"><a class="ig-topbar-home" href="./index.html">iHRIS Implementation Guide</a></div>
 <main class="ig-main main-content fa-page-main" id="main-content">
@@ -94,13 +94,25 @@ var ul=document.createElement("ul");
 rows.forEach(function(r){var li=item(hs[r.i]);if(r.sub.length){var sub=document.createElement("ul");sub.className="igi-contents-sub";r.sub.forEach(function(k){sub.appendChild(item(hs[k]));});li.appendChild(sub);}ul.appendChild(li);});
 nav.appendChild(ul);
 var h1=main.querySelector("h1"),meta=main.querySelector(":scope > .ig-metadata");
-if(h1&&h1.parentNode===main)h1.insertAdjacentElement("afterend",nav);else if(meta)meta.insertAdjacentElement("afterend",nav);else main.insertBefore(nav,main.firstChild);
+var at=h1&&h1.parentNode===main?h1:meta||null;
+var bannerOf=function igIsBanner(e) {
+  if (e.display === "none" || /^(H[1-6]|SCRIPT|STYLE|NAV)$/i.test(e.tag))
+    return !1;
+  if (/(^|[\s_-])(hero|banner)([\s_-]|$)/i.test(e.cls))
+    return !0;
+  return !!e.bgImage && e.bgImage !== "none";
+};
+var b=null,first=hs[0];
+for(var n=main.firstElementChild;n&&n!==first&&!n.contains(first);n=n.nextElementSibling){var cs=getComputedStyle(n);
+if(bannerOf({tag:n.tagName,cls:n.getAttribute("class")||"",bgImage:cs.backgroundImage,display:cs.display}))b=n;}
+if(b&&(!at||at.compareDocumentPosition(b)&4))at=b;
+if(at)at.insertAdjacentElement("afterend",nav);else main.insertBefore(nav,main.firstChild);
 })();</script>
 </main>
 <link rel="stylesheet" href="assets/ig-pages.css">
 <footer id="ig-footer">
 <p class="ig-footer-nav"><a href="#">top</a></p>
-<p class="ig-footer-band">IG © 2020+ Luke Duncan. Package <code>ihris#0.1.0</code> based on <a href="http://hl7.org/fhir/R4/" rel="external">FHIR 4.0.1</a>. Generated 2026-11-15</p>
+<p class="ig-footer-band">IG © 2020+ Luke Duncan. Package <code>ihris#0.1.0</code> based on <a href="http://hl7.org/fhir/R4/" rel="external">FHIR 4.0.1</a>. Generated 2026-12-05</p>
 <p class="ig-footer-links">Links: <a href="toc.html">Table of Contents</a> | <a href="https://spdx.org/licenses/CC0-1.0.html" rel="external">License</a></p>
 </footer>
 

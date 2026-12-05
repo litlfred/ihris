@@ -742,6 +742,60 @@
   // and edit, and its public comments. The other icons stay in the box, so
   // a layer can still add a pane, but only the trigger shows on the page.
   const panes = { edit: { icon: "📣", title: "Help improve this section" } };
+  // Owner, 2026-11-19: a ∀ beside the 📣 for a block a Lean declaration
+  // formalises. It is NOT folded into the 📣 panel: it opens its own, with the
+  // declaration, its status (the PDF ∀ mark's colours) and links to the
+  // rendered Lean docs and the source. The facts are the box's data-lean-*
+  // attributes (leanDataAttrs); a link the build could not resolve is absent.
+  const LEAN_STATUS = {
+    compiled: ["Compiled", "sorry-free: Lean checks the statement and its proof", "#2e7d32"],
+    drafted: ["Drafted", "stated in Lean, not yet sorry-free", "#6a1b9a"],
+    stubbed: ["Stub", "a placeholder, not yet a formalisation", "#c62828"],
+  };
+  panes.lean = {
+    icon: "∀",
+    title: "Lean formalisation",
+    render: (label, body, box) => {
+      const d = (box && box.dataset) || {};
+      if (!d.lean) return;
+      body.append(el("p", {}, [el("code", { className: "bp-lean-decl", textContent: d.lean })]));
+      const st = LEAN_STATUS[d.leanStatus];
+      if (st) {
+        const dot = el("span", { className: "bp-lean-dot", textContent: "● " });
+        dot.style.color = st[2];
+        body.append(el("p", { className: "bp-lean-status" }, [dot, el("b", { textContent: st[0] }), document.createTextNode(": " + st[1])]));
+      }
+      // The rendered declaration, loaded from its KG node by the render's own
+      // script (owner, 2026-11-28: "rendered lean in familiar rendering as well
+      // as all the stats, links ... dynamically loaded from KG"). The links
+      // below stay, so the pane is useful when the node cannot be loaded.
+      if (d.leanNode && d.leanRender) {
+        const holder = el("div", { className: "bp-lean-node" });
+        body.append(holder);
+        const abs = (u) => new URL(u, location.href).href;
+        if (d.leanCss && !document.querySelector('link[data-lean-css="' + abs(d.leanCss) + '"]')) {
+          const css = el("link", { rel: "stylesheet", href: abs(d.leanCss) });
+          css.setAttribute("data-lean-css", abs(d.leanCss));
+          document.head.append(css);
+        }
+        const draw = () => window.faLeanDecl.render(holder, { node: abs(d.leanNode), fallback: d.leanMod ? { module: abs(d.leanMod), name: d.lean } : undefined, compact: true });
+        if (window.faLeanDecl) draw();
+        else {
+          holder.textContent = "Loading the rendered declaration…";
+          const s = document.createElement("script");
+          s.src = abs(d.leanRender);
+          s.onload = draw;
+          s.onerror = () => { holder.textContent = "The Lean renderer could not be loaded from " + s.src + "."; };
+          document.head.append(s);
+        }
+      }
+      const links = [];
+      if (d.leanDoc) links.push(el("a", { href: d.leanDoc, textContent: "📘 Open in the Lean viewer", title: "The declaration in the folio's rendered Lean (its Lean graph viewer)" }));
+      if (d.leanSrc) links.push(el("a", { href: d.leanSrc, textContent: "∀ Lean source on GitHub", title: "The declaration in its .lean file" }));
+      for (const a of links) { a.className = "bp-lean-link"; body.append(a); }
+      if (!links.length) body.append(el("p", { className: "bp-sub", textContent: "No published page or source link for this declaration." }));
+    },
+  };
   // Owner, 2026-11-02 (18:16Z): "already anchor in lhs gutter ... needs to
   // be greyed out. we only need one. put feedback in left gutter. no right
   // gutter", and (18:17Z) "anchor hover should appear when over title AND
@@ -763,7 +817,7 @@
     ".ba-ic.ba-copied{border-color:#2e7d32;background:#2e7d32;color:#fff}" +
     ".ba-ic{position:relative;width:28px;height:28px;padding:0;border:1px solid #8885;border-radius:7px;background:color-mix(in srgb,currentColor 5%,transparent);color:inherit;font-size:14px;line-height:1;cursor:pointer}" +
     "html.fa-bp .block-actions{opacity:1}" +
-    "html.fa-bp .block-actions>.ba-ic:not(.ba-trigger):not(.ba-bookmark),html.fa-bp .fa-block-panel .block-actions>.ba-ic{display:none}" +
+    "html.fa-bp .block-actions>.ba-ic:not(.ba-trigger),html.fa-bp .fa-block-panel .block-actions>.ba-ic{display:none}" +
     // Owner, 2026-11-02 (dth-pc): "need a bit of padding between content and
     // grill", kept: .75rem of backdrop either side of the white panel, 1rem
     // inside it (owner, 2026-11-06: "need bit padding to left of text and
@@ -804,7 +858,7 @@
     "html.fa-bp .fa-hot+.fa-sec-actions>.ba-ic" + ON +
     // Its feedback link is the panel's content, not a second icon on the page.
     "html.fa-bp .fa-sec-actions>a{display:none}html.fa-bp .fa-block-panel .fa-sec-actions>a{display:block;margin:.5rem 0;padding:.55rem .7rem;border:1px solid #8885;border-radius:8px;text-decoration:none}" +
-    "html.fa-bp .block-actions>.ba-trigger,html.fa-bp .block-actions>.ba-bookmark{width:20px;height:20px;border:0;background:none;font-size:13px;opacity:.35;filter:grayscale(1)}" +
+    "html.fa-bp .block-actions>.ba-trigger,html.fa-bp .block-actions>.ba-bookmark,html.fa-bp .block-actions>.ba-lean{width:20px;height:20px;border:0;background:none;font-size:13px;opacity:.75;filter:none}" +
     "html.fa-bp .block-actions>.ba-trigger .ba-n{top:-4px;right:-6px;font-size:9px;padding:0 3px}" +
     "html.fa-bp .block-actions:hover>.ba-trigger,html.fa-bp .ba-trigger:focus-visible,html.fa-bp .ba-trigger[aria-expanded=true],html.fa-bp :not(.main-content,.fa-doc,main):hover>.block-actions>.ba-trigger,html.fa-bp p:has(+.fa-blk:hover)>.block-actions>.ba-trigger" + ON +
     // Owner, 2026-11-09: "anchor is only highlighted on the content block it
@@ -812,20 +866,31 @@
     // content block". A section's box hangs straight off .main-content, so
     // ":hover>" matched the whole page and lit every box at once. The page
     // column is not a block: a section's box lights from its .fa-hot heading.
+    // The ∀ lights with its block like the 📣, in its status colour.
+    "html.fa-bp .block-actions:hover>.ba-lean,html.fa-bp .ba-lean:focus-visible,html.fa-bp .ba-lean[aria-expanded=true],html.fa-bp :not(.main-content,.fa-doc,main):hover>.block-actions>.ba-lean,html.fa-bp p:has(+.fa-blk:hover)>.block-actions>.ba-lean" + ON +
+    "html.fa-bp .block-actions>.ba-lean{font-weight:700;font-family:serif}html.fa-bp .ba-lean[data-status=compiled]{color:#2e7d32}html.fa-bp .ba-lean[data-status=drafted]{color:#6a1b9a}html.fa-bp .ba-lean[data-status=stubbed]{color:#c62828}" +
     "html.fa-bp .block-actions:hover>.ba-bookmark,html.fa-bp .ba-bookmark:focus-visible,html.fa-bp .ba-bookmark[aria-pressed=true],html.fa-bp :not(.main-content,.fa-doc,main):hover>.block-actions>.ba-bookmark,html.fa-bp p:has(+.fa-blk:hover)>.block-actions>.ba-bookmark" + ON +
     // Owner, 2026-11-08: "pin icon does not get highlighted on hover". A
     // pressed 🔖 is always in full colour, so hovering it changed nothing.
     // Every gutter icon now lights a tinted tile under the pointer, pressed
     // or not, so the one you are about to press is always the one that shows.
-    "html.fa-bp .block-actions>.ba-trigger,html.fa-bp .block-actions>.ba-bookmark,html.fa-bp .main-content .anchor-heading{border-radius:5px;transition:background-color .12s}" +
-    "html.fa-bp .block-actions>.ba-trigger:hover,html.fa-bp .block-actions>.ba-bookmark:hover,html.fa-bp .main-content .anchor-heading:hover{opacity:1;filter:none;background:color-mix(in srgb,var(--link,#0b5cad) 18%,transparent)}" +
+    "html.fa-bp .block-actions>.ba-trigger,html.fa-bp .block-actions>.ba-bookmark,html.fa-bp .block-actions>.ba-lean,html.fa-bp .main-content .anchor-heading{border-radius:5px;transition:background-color .12s}" +
+    "html.fa-bp .block-actions>.ba-trigger:hover,html.fa-bp .block-actions>.ba-bookmark:hover,html.fa-bp .block-actions>.ba-lean:hover,html.fa-bp .main-content .anchor-heading:hover{opacity:1;filter:none;background:color-mix(in srgb,var(--link,#0b5cad) 18%,transparent)}" +
     // Owner, 2026-11-09: "no indication if a bookmark has been selected or
     // not". Hovering a block lights every gutter icon in full colour, so a
     // pressed 🔖 looked the same as one that was not. A pressed 🔖 now keeps
     // a tinted tile with an accent ring at all times, hovered or not.
     "html.fa-bp .block-actions>.ba-bookmark[aria-pressed=true]{opacity:1;filter:none;background:color-mix(in srgb,var(--link,#0b5cad) 24%,transparent);box-shadow:inset 0 0 0 1.5px var(--link,#0b5cad)}" +
     "html.fa-bp .block-actions>.ba-bookmark[aria-pressed=true]:hover{background:color-mix(in srgb,var(--link,#0b5cad) 34%,transparent)}" +
-    "html.fa-bp .main-content .anchor-heading svg{visibility:visible;opacity:.35;filter:grayscale(1)}" +
+    // Owner, 2026-11-29: "lost anchors on RHS" and "dont make the icons so
+    // opaqye whn not fovered". At .35 and in grey the 🔗 and 📣 all but
+    // vanished on the dark scheme's backdrop. At rest they are now in their
+    // own colour at .75, and full strength under the pointer as before.
+    "html.fa-bp .main-content .anchor-heading svg{visibility:visible;opacity:.75;filter:none}" +
+    // Pressing a 🔗 copies its address (owner, same day: "need to be able to
+    // copy ancor value"); the tile turns green for two seconds, as the
+    // panel's copy-link button does.
+    "html.fa-bp .main-content .anchor-heading.ba-copied{background:#2e7d32}html.fa-bp .main-content .anchor-heading.ba-copied svg{opacity:1;color:#fff}" +
     // Owner, 2026-11-10: "make RHS grill icons 50% bigger on laptop". From
     // laptop width up, the 🔗, 📣 and 🔖 are half again as big (20px -> 30px
     // tiles, 1rem -> 1.5rem link icon) and the right gutter widens to fit,
@@ -839,12 +904,14 @@
     // text and off the right edge of the window (smart-trust-demo, 11-11).
     "html.fa-bp .main-content .fa-sec-actions{right:-3rem;margin:0}" +
     "html.fa-bp .fa-page-main.main-content:has(>.fa-sec-actions){margin-right:3.25rem}" +
-    "html.fa-bp .block-actions>.ba-trigger,html.fa-bp .block-actions>.ba-bookmark{width:30px;height:30px;font-size:20px}" +
+    "html.fa-bp .block-actions>.ba-trigger,html.fa-bp .block-actions>.ba-bookmark,html.fa-bp .block-actions>.ba-lean{width:30px;height:30px;font-size:20px}" +
     "html.fa-bp .block-actions>.ba-trigger .ba-n{top:-5px;right:-8px;font-size:12px;padding:0 4px}}" +
     "html.fa-bp .main-content .fa-hot>.anchor-heading svg,html.fa-bp .main-content :hover>.anchor-heading svg,html.fa-bp .main-content .anchor-heading:focus svg" + ON +
     ".fa-block-panel .bp-copy{font:inherit;font-size:.82rem;margin:.1rem .35rem .3rem 0;padding:.3rem .6rem;border:1px solid #8886;border-radius:6px;background:none;color:inherit;cursor:pointer}" +
     ".fa-block-panel .bp-copy.ba-copied,.fa-block-panel .bp-bookmark[aria-pressed=true]{border-color:#2e7d32;background:#2e7d32;color:#fff}" +
-    ".fa-block-panel .bp-pane{margin-top:1rem}.fa-block-panel .bp-pane>h4{margin:0 0 .3rem;font-size:.9rem}";
+    ".fa-block-panel .bp-pane{margin-top:1rem}.fa-block-panel .bp-pane>h4{margin:0 0 .3rem;font-size:.9rem}" +
+    ".fa-block-panel .bp-lean-node{margin:.5rem 0;padding:.5rem .6rem;border:1px solid #8885;border-radius:8px;font-size:.92em;overflow-wrap:anywhere}.fa-block-panel .bp-lean-node .lkg-sig{overflow-x:auto}" +
+    ".fa-block-panel .bp-lean-decl{word-break:break-all}.fa-block-panel .bp-lean-link{display:block;margin:.5rem 0;padding:.55rem .7rem;border:1px solid #8885;border-radius:8px;text-decoration:none}.fa-block-panel .bp-lean-link:hover{border-color:var(--link,#0b5cad)}";
   const EXPLAIN = {
     suggest: ["✍ Suggest a change", "Propose new wording in an editor. It is sent as a GitHub issue with your change, and the editors decide on it."],
     feedback: ["📣 Give feedback", "Raise a question, concern or error without proposing text. Opens a GitHub issue that names this section."],
@@ -877,12 +944,26 @@
     const label = box.dataset.block || "";
     state = { box: box, id: id, from: from };
     document.querySelectorAll('.ba-ic[aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
+    // A lone ∀ (no 📣 on the block) opens the Lean pane alone; otherwise the
+    // Lean pane is a section of the one panel (owner, 2026-12-04).
+    if (id === "lean" && !box.querySelector(':scope > .ba-trigger:not(.ba-lean)')) {
+      const lb = box.querySelector(":scope > .ba-lean");
+      if (lb) lb.setAttribute("aria-expanded", "true");
+      const lx = el("button", { className: "bp-x", type: "button", textContent: "✕", title: "Close (Esc)" });
+      lx.onclick = close;
+      const lbody = el("div", { className: "bp-body" });
+      panel.replaceChildren(lx, el("h3", { textContent: panes.lean.icon + " " + panes.lean.title }), el("div", { className: "bp-sub", textContent: titleOf(box) }), lbody);
+      panes.lean.render(label, lbody, box);
+      panel.classList.add("open");
+      panel.focus({ preventScroll: true });
+      return;
+    }
     const trigger = box.querySelector(":scope > .ba-trigger");
     if (trigger) trigger.setAttribute("aria-expanded", "true");
     // One panel for the block: its link, its own links, then every other
     // pane a layer added (public comments), in that order.
     const hasLinks = !!box.querySelector(":scope > a[data-fa-link]");
-    const others = Array.from(box.querySelectorAll(":scope > .ba-ic:not(.ba-link):not(.ba-bookmark)")).map((b) => b.dataset.pane).filter((k) => k !== "edit" && panes[k] && panes[k].render);
+    const others = Array.from(box.querySelectorAll(":scope > .ba-ic:not(.ba-link):not(.ba-bookmark):not(.ba-lean)")).map((b) => b.dataset.pane).filter((k) => k !== "edit" && panes[k] && panes[k].render);
     const x = el("button", { className: "bp-x", type: "button", textContent: "✕", title: "Close (Esc)" });
     x.onclick = close;
     const p = hasLinks ? panes.edit : panes[others[0]] || { title: id };
@@ -926,16 +1007,114 @@
       body.append(box);
     }
     if (window.faFolio && typeof window.faFolio.paint === "function") window.faFolio.paint(panel);
+    // The Lean formalisation and the block's sources are sections of the
+    // same panel, not icons of their own (owner, 2026-12-04).
+    if (box.dataset.lean) {
+      const sec = el("div", { className: "bp-pane bp-pane-lean" });
+      sec.append(el("h4", { textContent: panes.lean.icon + " " + panes.lean.title }));
+      const inner = el("div");
+      sec.append(inner);
+      body.append(sec);
+      panes.lean.render(label, inner, box);
+    }
+    const refs = blockSources(home || box);
+    if (refs.length) {
+      const sec = el("div", { className: "bp-pane bp-pane-refs" });
+      sec.append(el("h4", { textContent: "📚 Sources" }));
+      const ul = el("ul", { className: "bp-refs" });
+      for (const r of refs) ul.append(el("li", {}, [r.href ? el("a", { href: r.href, textContent: r.label }) : el("span", { textContent: r.label })]));
+      sec.append(ul);
+      body.append(sec);
+    }
+    // Every block's panel also carries the block in the page's other
+    // languages and the document's bibliography, cited or not (owner,
+    // 2026-12-04: "missing other panel functions (translations, bib)").
+    const trs = blockTranslations(label);
+    if (trs.length) {
+      const sec = el("div", { className: "bp-pane bp-pane-translations" });
+      sec.append(el("h4", { textContent: "🌐 Translations" }));
+      const ul = el("ul", { className: "bp-refs bp-translations" });
+      for (const t of trs) {
+        const a = el("a", { href: t.href, textContent: t.name });
+        a.setAttribute("hreflang", t.lang);
+        a.setAttribute("lang", t.lang);
+        ul.append(el("li", {}, [a]));
+      }
+      sec.append(ul);
+      body.append(sec);
+    }
+    const bib = bibliographyHref();
+    if (bib) {
+      const sec = el("div", { className: "bp-pane bp-pane-bibliography" });
+      sec.append(el("h4", { textContent: "📖 Bibliography" }));
+      sec.append(el("a", { href: bib, textContent: "Every work this document cites" }));
+      body.append(sec);
+    }
     for (const k of others) {
       const sec = el("div", { className: "bp-pane" });
       if (hasLinks || others.length > 1) sec.append(el("h4", { textContent: (panes[k].icon ? panes[k].icon + " " : "") + panes[k].title }));
       const inner = el("div");
       sec.append(inner);
       body.append(sec);
-      panes[k].render(label, inner);
+      panes[k].render(label, inner, box);
     }
     panel.classList.add("open");
     panel.focus({ preventScroll: true });
+  };
+  // The block's sources: every citation the build rendered in the block
+  // (span.cite[data-keys], each key possibly a link to its bibliography
+  // entry), in order, once each. The block is its .fa-block, or for a prose
+  // block the run of elements from its anchor to the next block's.
+  // The block in each other language the page declares (link rel=alternate
+  // hreflang), at the same anchor. The page's own language is left out.
+  const blockTranslations = (label) => {
+    const here = (document.documentElement.getAttribute("lang") || "").toLowerCase();
+    const names = typeof Intl === "object" && Intl.DisplayNames ? new Intl.DisplayNames([here || "en"], { type: "language" }) : null;
+    const out = [], seen = new Set();
+    for (const l of document.querySelectorAll('link[rel="alternate"][hreflang]')) {
+      const lang = (l.getAttribute("hreflang") || "").toLowerCase();
+      if (!lang || lang === "x-default" || lang === here || seen.has(lang) || !l.href) continue;
+      seen.add(lang);
+      let name = lang;
+      try { name = (names && names.of(lang)) || lang; } catch (e) {}
+      out.push({ lang: lang, name: name, href: l.href.split("#")[0] + (label ? "#" + encodeURIComponent(label) : "") });
+    }
+    return out;
+  };
+  // The document's bibliography: the directory above the references/ entry
+  // any citation on the page links to. A page that cites nothing has none.
+  const bibliographyHref = () => {
+    for (const a of document.querySelectorAll("span.cite a[href]")) {
+      const h = a.href || "", i = h.lastIndexOf("/references/");
+      if (i > 0) return h.slice(0, i + 1);
+    }
+    return "";
+  };
+  const blockSources = (at) => {
+    if (!at || !at.closest) return [];
+    const scopes = [];
+    const fb = at.closest(".fa-block");
+    if (fb) scopes.push(fb);
+    else {
+      let n = at.closest("p, div, li, section") || at.parentElement;
+      for (let i = 0; n && i < 60; i++, n = n.nextElementSibling) {
+        if (i > 0 && n.querySelector && n.querySelector(".block-actions, a[id]:first-child")) break;
+        scopes.push(n);
+      }
+    }
+    const out = [], seen = new Set();
+    for (const sc of scopes) {
+      for (const c of sc.querySelectorAll ? sc.querySelectorAll("span.cite[data-keys]") : []) {
+        const links = Array.from(c.querySelectorAll("a[href]"));
+        (c.getAttribute("data-keys") || "").split(/\s+/).filter(Boolean).forEach((k, i) => {
+          if (seen.has(k)) return;
+          seen.add(k);
+          const a = links.find((x) => (x.getAttribute("href") || "").includes(k)) || links[i];
+          out.push({ label: (a && a.textContent.trim()) || k, href: a ? a.href : "" });
+        });
+      }
+    }
+    return out;
   };
   const icon = (box, id, count) => {
     if (box.querySelector('.ba-ic[data-pane="' + id + '"]')) return;
@@ -953,8 +1132,18 @@
   // The one icon a block shows: 📣 when it has links, else the first pane's
   // own icon. The 📣 carries the count of the other panes (public comments).
   const retrigger = (box) => {
-    const ics = Array.from(box.querySelectorAll(":scope > .ba-ic:not(.ba-link):not(.ba-bookmark)"));
-    if (!ics.length) return;
+    const ics = Array.from(box.querySelectorAll(":scope > .ba-ic:not(.ba-link):not(.ba-bookmark):not(.ba-lean)"));
+    // Owner, 2026-12-04: "all RHS icons going into single icon w/ complex
+    // panel ... should be condensed". The ∀ and 🔖 no longer show beside the
+    // block; the one trigger opens a panel holding them. A block with a Lean
+    // declaration and nothing else keeps its ∀ as that one trigger.
+    if (!ics.length) {
+      const lean = box.querySelector(":scope > .ba-lean");
+      if (lean) lean.classList.add("ba-trigger");
+      return;
+    }
+    const lone = box.querySelector(":scope > .ba-lean.ba-trigger");
+    if (lone) lone.classList.remove("ba-trigger");
     const t = box.querySelector(':scope > .ba-ic[data-pane="edit"]') || ics[0];
     for (const b of ics) b.classList.toggle("ba-trigger", b === t);
     if (t.dataset.pane !== "edit") return;
@@ -979,6 +1168,22 @@
     b.setAttribute("aria-label", "Copy link to this " + what);
     b.append(el("span", { textContent: "🔗" }));
     box.insertBefore(b, box.firstChild);
+  };
+  // ∀ Lean: one per box whose build gave it a declaration, beside the 📣
+  // and before the 🔖.
+  const leanIcon = (box) => {
+    const d = box.dataset.lean;
+    if (!d || box.querySelector(":scope > .ba-lean")) return;
+    const st = LEAN_STATUS[box.dataset.leanStatus];
+    const t = "Lean: " + d + (st ? " (" + st[0].toLowerCase() + ")" : "");
+    const b = el("button", { className: "ba-ic ba-lean", type: "button", title: t });
+    b.dataset.pane = "lean";
+    if (box.dataset.leanStatus) b.dataset.status = box.dataset.leanStatus;
+    b.setAttribute("aria-expanded", "false");
+    b.setAttribute("aria-label", t);
+    b.append(el("span", { textContent: "∀" }));
+    box.insertBefore(b, box.querySelector(":scope > .ba-bookmark"));
+    retrigger(box);
   };
   const copyLink = (b) => {
     const url = location.href.replace(/#.*$/, "") + "#" + encodeURIComponent(b.dataset.anchor).replace(/%3A/g, ":").replace(/%2F/g, "/");
@@ -1162,6 +1367,7 @@
         for (const a of document.querySelectorAll("a.block-anchor")) if (a.getAttribute("href") === "#" + label) a.classList.add("ba-moved");
       }
       if (label) bookmarkIcon(box, label);
+      leanIcon(box);
     }
   };
   // The heading whose section the pointer is in: walk up to the document's
@@ -1179,6 +1385,76 @@
     hot = h;
     if (hot) hot.classList.add("fa-hot");
   });
+  // ── A TITLE IS ITS OWN ANCHOR ───────────────────────────────────────────
+  // Owner, 2026-11-29: a title like "Conjecture Topological mass formula
+  // (Archimedean)", clicked, scrolls its block to just below the top of the
+  // window, clear of the DRAFT band and the top bar, and the address bar
+  // takes the anchored link; "general rule", so for every content block and
+  // node kind, and for section headings too.
+  //
+  // A block is `<p><a id="X"></a><a class="fa-block-kind">Kind</a>
+  // <strong>Title.</strong> …`: its title is the first <strong> of a
+  // paragraph that opens with an empty `a[id]`. The kind keeps its own link
+  // (every block of that kind). A heading is any h2–h6 with an id.
+  const TITLE_CSS = "html.fa-bp .main-content :is(h2,h3,h4,h5,h6)[id],html.fa-bp .main-content p>a[id]:first-child~strong:first-of-type{cursor:pointer}";
+  const titleTarget = (t) => {
+    if (!t || !t.closest || t.closest("a, button, input, textarea, select, .fa-block-panel, nav, .side-bar")) return null;
+    const h = t.closest(".main-content :is(h2,h3,h4,h5,h6)[id]");
+    if (h) return { id: h.id, el: h };
+    const st = t.closest(".main-content p > strong");
+    if (!st) return null;
+    const p = st.parentElement, a = p.firstElementChild;
+    if (!a || a.tagName !== "A" || !a.id || a.textContent.trim() || p.querySelector(":scope > strong") !== st) return null;
+    return { id: a.id, el: p };
+  };
+  // The bars fixed or stuck to the top of the window, stacked: the DRAFT
+  // band at 0, the site bar under it, and so on down while each starts where
+  // the last ends. A band is wide and is not a full-height layer.
+  const topChrome = () => {
+    const bars = [];
+    for (const e of document.body ? document.body.querySelectorAll("*") : []) {
+      const pos = getComputedStyle(e).position;
+      if (pos !== "fixed" && pos !== "sticky") continue;
+      if (e.closest(".main-content")) continue;
+      const r = e.getBoundingClientRect();
+      if (r.bottom <= 0 || r.height > window.innerHeight * 0.4 || r.width < window.innerWidth * 0.5) continue;
+      bars.push(r);
+    }
+    bars.sort((a, b) => a.top - b.top);
+    let bottom = 0;
+    for (const r of bars) if (r.top <= bottom + 1) bottom = Math.max(bottom, r.bottom);
+    return bottom;
+  };
+  document.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (window.getSelection && String(window.getSelection()).length) return; // selecting text, not navigating
+    const hit = titleTarget(e.target);
+    if (!hit) return;
+    const url = location.href.replace(/#.*$/, "") + "#" + encodeURIComponent(hit.id).replace(/%3A/g, ":").replace(/%2F/g, "/");
+    try { history.pushState(null, "", url); } catch { /* the scroll still happens */ }
+    const top = window.scrollY + hit.el.getBoundingClientRect().top - topChrome() - 8;
+    // Instant: a smooth scroll down a long document stops short while lazy
+    // content above it still settles (page-layout.js, dth-hrh).
+    window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+  });
+  // Named on first approach, so a lazily filled page's 🔗 is named too.
+  document.addEventListener("pointerover", (e) => {
+    const a = e.target.closest && e.target.closest(".main-content a.anchor-heading");
+    if (a && !a.title) a.title = "Copy link to this section";
+  });
+  // A heading's 🔗 still jumps to its section, and now also puts the full
+  // address on the clipboard. Its title says which happened.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest(".main-content a.anchor-heading[href^='#']");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const url = location.href.replace(/#.*$/, "") + a.getAttribute("href");
+    const done = (t) => {
+      a.title = t;
+      a.classList.add("ba-copied");
+      setTimeout(() => { a.classList.remove("ba-copied"); a.title = "Copy link to this section"; }, 2000);
+    };
+    try { navigator.clipboard.writeText(url).then(() => done("Link copied"), () => done(url)); } catch { done(url); }
+  });
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest(".ba-ic");
     if (b && b.hasAttribute("data-fa-pin-control")) return;
@@ -1186,7 +1462,7 @@
     if (b && !(panel && panel.contains(b))) {
       e.preventDefault();
       const box = b.closest(".block-actions");
-      if (state && state.box === box) close();
+      if (state && state.box === box && (state.id === b.dataset.pane || (b.dataset.pane !== "lean" && state.id !== "lean"))) close();
       else if (box) open(box, b.dataset.pane, b);
       return;
     }
@@ -1207,7 +1483,7 @@
   if (typeof document.documentElement === "object" && document.documentElement && document.documentElement.classList) {
     document.documentElement.classList.add("fa-bp");
     if (!document.getElementById("fa-bp-link-css")) {
-      const st = el("style", { id: "fa-bp-link-css", textContent: LINK_CSS });
+      const st = el("style", { id: "fa-bp-link-css", textContent: LINK_CSS + TITLE_CSS });
       (document.head || document.documentElement).append(st);
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { sectionBoxes(); icons(); });
