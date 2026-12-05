@@ -458,8 +458,41 @@ def term_iri(ns, g, tid):
     return f"{scheme_iri(ns, g)}/{tid}"
 
 
-def _lang_values(t):
-    return [{"@value": t}] if isinstance(t, str) else [{"@value": v, "@language": k} for k, v in t.items()]
+# core's DEFAULT_SOURCE_LANGUAGE, and its CORE_NAMESPACE (where `translationStatus` is minted)
+DEFAULT_SOURCE_LANGUAGE = "en"
+CORE_NS = "https://litlfred.github.io/folio-assistant-core/v0/ns/"
+SKOSXL_NS = "http://www.w3.org/2008/05/skos-xl#"
+URI_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.I)
+
+
+def _lang_values(t, src_lang):
+    """A plain string is in the scheme's source language and is tagged with it."""
+    return [{"@value": t, "@language": src_lang}] if isinstance(t, str) else [{"@value": v, "@language": k} for k, v in t.items()]
+
+
+def _text_in(t, lang, src_lang):
+    if t is None:
+        return None
+    return (t if lang == src_lang else None) if isinstance(t, str) else t.get(lang)
+
+
+def _source_text(t, src_lang):
+    return t if isinstance(t, str) else t.get(src_lang, next(iter(t.values())))
+
+
+def _translated_locales(t, src_lang):
+    keys = lambda x: [] if x is None or isinstance(x, str) else list(x)
+    return sorted({*keys(t.get("prefLabel")), *keys(t.get("definition"))} - {src_lang})
+
+
+def _translation_state(t, loc, src_lang):
+    """core's translationStateOf."""
+    if (t.get("translationStatus") or {}).get(loc) == "official":
+        return "official"
+    src = (t.get("translationSource") or {}).get(loc)
+    if src and src["source"].startswith("unterm:"):
+        return "official" if src.get("sourceText") is not None and src["sourceText"] == _source_text(t["prefLabel"], src_lang) else "candidate"
+    return "unofficial"
 
 
 def to_skos(g, ns=None):
@@ -467,6 +500,8 @@ def to_skos(g, ns=None):
     `ns` defaults to the namespace of the instance that owns the scheme's source."""
     ns = ns or scheme_ns(g)
     scheme = scheme_iri(ns, g)
+    src_lang = g.get("sourceLanguage") or DEFAULT_SOURCE_LANGUAGE
+    has_xl = False
 
     own = {t["id"]: t["iri"] for t in g.get("terms") or [] if t.get("iri")}  # a term that names its own IRI is referred to by it
 
@@ -483,11 +518,27 @@ def to_skos(g, ns=None):
     graph = [head]
     for t in g.get("terms") or []:
         node = {"@id": id_of(t["id"]), "@type": "skos:Concept", "skos:inScheme": {"@id": scheme},
-                "skos:prefLabel": _lang_values(t["prefLabel"])}
+                "skos:prefLabel": _lang_values(t["prefLabel"], src_lang)}
         if t.get("altLabel"):
-            node["skos:altLabel"] = t["altLabel"]
+            node["skos:altLabel"] = [{"@value": a, "@language": src_lang} for a in t["altLabel"]]
         if t.get("definition"):
-            node["skos:definition"] = _lang_values(t["definition"])
+            node["skos:definition"] = _lang_values(t["definition"], src_lang)
+        # each translated label as a SKOS-XL label resource, with what a reader is told about it
+        xl = []
+        for loc in _translated_locales(t, src_lang):
+            form = _text_in(t["prefLabel"], loc, src_lang)
+            if form is None:
+                continue
+            label = {"@id": f"{id_of(t['id'])}#label-{loc}", "@type": "skosxl:Label",
+                     "skosxl:literalForm": {"@value": form, "@language": loc},
+                     "fa:translationStatus": _translation_state(t, loc, src_lang)}
+            src = ((t.get("translationSource") or {}).get(loc) or {}).get("source")
+            if src:
+                label["dcterms:source"] = {"@id": src} if URI_SCHEME.match(src) else src
+            xl.append(label)
+        if xl:
+            has_xl = True
+            node["skosxl:prefLabel"] = [{"@id": x["@id"]} for x in xl]
         if t.get("notation"):
             node["skos:notation"] = t["notation"]
         if t.get("scopeNote"):
@@ -508,13 +559,17 @@ def to_skos(g, ns=None):
         if t["status"] != "authored":
             node["skos:note"] = f"{t['status']}: {t['reason']}" if t.get("reason") else t["status"]
         graph.append(node)
+        graph.extend(xl)
     if g.get("ordered") and g.get("terms"):
         graph.append({"@id": f"{scheme}#order", "@type": "skos:OrderedCollection", "skos:prefLabel": f"{g['title']}, in order",
                       "skos:memberList": {"@list": [{"@id": id_of(t["id"])} for t in g["terms"]]}})
     if g.get("members"):
         graph.append({"@id": f"{scheme}#members", "@type": "skos:Collection", "skos:prefLabel": f"{g['title']}: external terms",
                       "skos:member": [{"@id": m} for m in g["members"]]})
-    return {"@context": {"skos": SKOS_NS, "dcterms": DCTERMS_NS, "rdfs": RDFS_NS}, "@graph": graph}
+    context = {"skos": SKOS_NS, "dcterms": DCTERMS_NS, "rdfs": RDFS_NS}
+    if has_xl:
+        context.update(skosxl=SKOSXL_NS, fa=CORE_NS)
+    return {"@context": context, "@graph": graph}
 
 
 def skos_asset(g):
